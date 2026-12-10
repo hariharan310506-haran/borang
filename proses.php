@@ -1,57 +1,63 @@
+
 <?php
 
-session_start();
+if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
-// Sambungan MySQL
-$conn = new mysqli("localhost", "root", "", "db_permohonan");
+    $nama = htmlspecialchars($_POST['nama']);
+    $ic = htmlspecialchars($_POST['ic']);
+    $email = htmlspecialchars($_POST['email']);
+    $telefon = htmlspecialchars($_POST['telefon']);
+    $tujuan = htmlspecialchars($_POST['tujuan']);
 
-// Semak sambungan
-if ($conn->connect_error) {
-    die("Sambungan MySQL gagal: " . $conn->connect_error);
+} else {
+
+    header("Location: index.php");
+    exit();
+
 }
 
-// Ambil data daripada borang
-$nama = $_POST['nama'];
-$no_ic = $_POST['no_ic'];
-$email = $_POST['email'];
-$telefon = $_POST['telefon'];
-$tujuan = $_POST['tujuan'];
-
-// Simpan dalam SESSION
-$_SESSION['permohonan'] = [
-    'nama' => $nama,
-    'no_ic' => $no_ic,
-    'email' => $email,
-    'telefon' => $telefon,
-    'tujuan' => $tujuan
-];
-
-// Simpan dalam COOKIES
-setcookie("nama_permohonan", $nama, time() + 86400, "/");
-
-// Simpan dalam MYSQL
-$stmt = $conn->prepare(
-    "INSERT INTO permohonan
-    (nama, no_ic, email, telefon, tujuan)
-    VALUES (?, ?, ?, ?, ?)"
-);
-
-$stmt->bind_param(
-    "sssss",
-    $nama,
-    $no_ic,
-    $email,
-    $telefon,
-    $tujuan
-);
-
-$stmt->execute();
-
-$stmt->close();
-$conn->close();
-
-// Kembali ke index.php
-header("Location: index.php");
-exit();
-
 ?>
+
+<!DOCTYPE html>
+<html lang="ms">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <title>Maklumat Permohonan</title>
+
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+
+</head>
+
+<body>
+
+<div class="container mt-5">
+
+    <div class="card p-4">
+
+        <h3 class="text-center text-success mb-4">
+            Permohonan Berjaya Dihantar!
+        </h3>
+
+        <p><strong>Nama Penuh:</strong> <?php echo $nama; ?></p>
+
+        <p><strong>No. Kad Pengenalan:</strong> <?php echo $ic; ?></p>
+
+        <p><strong>Alamat Email:</strong> <?php echo $email; ?></p>
+
+        <p><strong>No. Telefon:</strong> <?php echo $telefon; ?></p>
+
+        <p><strong>Tujuan Permohonan:</strong> <?php echo nl2br($tujuan); ?></p>
+
+        <a href="index.php" class="btn btn-primary">
+            Back to Home
+        </a>
+
+    </div>
+
+</div>
+
+</body>
+</html>
