@@ -1,158 +1,118 @@
 
-<!DOCTYPE html>
-<html lang="ms">
+<?php
+session_start();
 
-<head>
+// Accept POST requests only
+if ($_SERVER["REQUEST_METHOD"] !== "POST") {
+    header("Location: index.php");
+    exit();
+}
 
-    <meta charset="UTF-8">
+// Get and trim form data
+$nama = trim($_POST['nama'] ?? '');
+$ic = trim($_POST['ic'] ?? '');
+$email = trim($_POST['email'] ?? '');
+$telefon = trim($_POST['telefon'] ?? '');
+$tujuan = trim($_POST['tujuan'] ?? '');
 
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+// Server-side validation
+if (
+    $nama === '' ||
+    $ic === '' ||
+    $email === '' ||
+    $telefon === '' ||
+    $tujuan === ''
+) {
+    header("Location: index.php?error=1");
+    exit();
+}
 
-    <title>Borang Permohonan</title>
+// Validate email
+if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+    header("Location: index.php?error=1");
+    exit();
+}
 
-    <!-- Bootstrap CSS -->
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+// Store the complete form in the session
+$_SESSION['borang'] = [
+    'nama' => $nama,
+    'ic' => $ic,
+    'email' => $email,
+    'telefon' => $telefon,
+    'tujuan' => $tujuan
+];
 
-</head>
+// Store only non-sensitive information in a cookie
+$cookieData = json_encode([
+    'nama' => $nama,
+    'tujuan' => $tujuan
+], JSON_UNESCAPED_UNICODE);
 
-<body>
+setcookie(
+    'borang_ringkas',
+    $cookieData,
+    [
+        'expires' => time() + 3600,
+        'path' => '/',
+        'httponly' => true,
+        'samesite' => 'Lax'
+    ]
+);
 
-<div class="container mt-4">
+// Connect to MySQL
+mysqli_report(MYSQLI_REPORT_OFF);
 
-    <!-- SESSION, COOKIES AND MYSQL BUTTONS -->
+$conn = new mysqli(
+    "localhost",
+    "root",
+    "",
+    "db_permohonan"
+);
 
-    <div class="d-flex justify-content-end gap-2 mb-4">
+if ($conn->connect_error) {
+    // Keep the session data but report the database error
+    http_response_code(500);
+    exit(
+        "Sambungan MySQL gagal. Pastikan database db_permohonan telah dibuat."
+    );
+}
 
-        <a href="index.php?action=session"
-           class="btn btn-primary">
-            Session
-        </a>
+$conn->set_charset("utf8mb4");
 
-        <a href="index.php?action=cookies"
-           class="btn btn-success">
-            Cookies
-        </a>
+// Save form data using a prepared statement
+$sql = "INSERT INTO permohonan
+        (nama, ic, email, telefon, tujuan)
+        VALUES (?, ?, ?, ?, ?)";
 
-        <a href="index.php?action=mysql"
-           class="btn btn-secondary">
-            MySQL
-        </a>
+$stmt = $conn->prepare($sql);
 
-    </div>
+if (!$stmt) {
+    $conn->close();
+    http_response_code(500);
+    exit("Ralat menyediakan arahan SQL.");
+}
 
-    <!-- DISPLAY MESSAGE -->
+$stmt->bind_param(
+    "sssss",
+    $nama,
+    $ic,
+    $email,
+    $telefon,
+    $tujuan
+);
 
-    <?php if (!empty($message)) { ?>
+if ($stmt->execute()) {
+    $stmt->close();
+    $conn->close();
 
-        <div class="alert alert-<?php echo $messageType; ?>">
+    // Redirect after successful submission
+    header("Location: index.php?submitted=1");
+    exit();
+}
 
-            <?php echo htmlspecialchars($message); ?>
+$stmt->close();
+$conn->close();
 
-        </div>
-
-    <?php } ?>
-
-    <!-- FORM TITLE -->
-
-    <h3 class="text-center mb-4">
-        BORANG PERMOHONAN
-    </h3>
-
-    <!-- APPLICATION FORM -->
-
-    <form action="proses.php" method="POST">
-
-        <div class="mb-3">
-
-            <label class="form-label">
-                Nama Penuh
-            </label>
-
-            <input
-                type="text"
-                name="nama"
-                class="form-control"
-                placeholder="Masukkan nama penuh"
-                required
-            >
-
-        </div>
-
-        <div class="mb-3">
-
-            <label class="form-label">
-                No. Kad Pengenalan
-            </label>
-
-            <input
-                type="text"
-                name="ic"
-                class="form-control"
-                placeholder="Masukkan nombor kad pengenalan"
-                required
-            >
-
-        </div>
-
-        <div class="mb-3">
-
-            <label class="form-label">
-                Alamat Email
-            </label>
-
-            <input
-                type="email"
-                name="email"
-                class="form-control"
-                placeholder="Masukkan email"
-                required
-            >
-
-        </div>
-
-        <div class="mb-3">
-
-            <label class="form-label">
-                No. Telefon
-            </label>
-
-            <input
-                type="text"
-                name="telefon"
-                class="form-control"
-                placeholder="Masukkan nombor telefon"
-                required
-            >
-
-        </div>
-
-        <div class="mb-3">
-
-            <label class="form-label">
-                Tujuan Permohonan
-            </label>
-
-            <textarea
-                name="tujuan"
-                class="form-control"
-                rows="4"
-                placeholder="Nyatakan tujuan permohonan"
-                required
-            ></textarea>
-
-        </div>
-
-        <!-- SUBMIT BUTTON -->
-
-        <button type="submit" class="btn btn-primary w-100">
-
-            Submit
-
-        </button>
-
-    </form>
-
-</div>
-
-</body>
-</html>
+http_response_code(500);
+exit("Data gagal disimpan ke dalam MySQL.");
+?>
