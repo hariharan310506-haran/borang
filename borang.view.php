@@ -1,117 +1,122 @@
-<?php
-session_start();
+<!DOCTYPE html>
+<html lang="en">
 
-// Accept POST requests only
-if ($_SERVER["REQUEST_METHOD"] !== "POST") {
-    header("Location: index.php");
-    exit();
-}
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-// Get and trim form data
-$nama = trim($_POST['nama'] ?? '');
-$ic = trim($_POST['ic'] ?? '');
-$email = trim($_POST['email'] ?? '');
-$telefon = trim($_POST['telefon'] ?? '');
-$tujuan = trim($_POST['tujuan'] ?? '');
+    <title>Borang Permohonan Pulang Awal</title>
 
-// Server-side validation
-if (
-    $nama === '' ||
-    $ic === '' ||
-    $email === '' ||
-    $telefon === '' ||
-    $tujuan === ''
-) {
-    header("Location: index.php?error=1");
-    exit();
-}
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
 
-// Validate email
-if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-    header("Location: index.php?error=1");
-    exit();
-}
+<body class="bg-light">
 
-// Store the complete form in the session
-$_SESSION['borang'] = [
-    'nama' => $nama,
-    'ic' => $ic,
-    'email' => $email,
-    'telefon' => $telefon,
-    'tujuan' => $tujuan
-];
+    <div class="container mt-5">
 
-// Store only non-sensitive information in a cookie
-$cookieData = json_encode([
-    'nama' => $nama,
-    'tujuan' => $tujuan
-], JSON_UNESCAPED_UNICODE);
+        <div class="row justify-content-center">
 
-setcookie(
-    'borang_ringkas',
-    $cookieData,
-    [
-        'expires' => time() + 3600,
-        'path' => '/',
-        'httponly' => true,
-        'samesite' => 'Lax'
-    ]
-);
+            <div class="col-md-6">
 
-// Connect to MySQL
-mysqli_report(MYSQLI_REPORT_OFF);
+                <div class="card shadow p-4">
 
-$conn = new mysqli(
-    "localhost",
-    "root",
-    "",
-    "db_permohonan"
-);
+                    <div class="d-flex justify-content-end gap-2 mb-3">
 
-if ($conn->connect_error) {
-    // Keep the session data but report the database error
-    http_response_code(500);
-    exit(
-        "Sambungan MySQL gagal. Pastikan database db_permohonan telah dibuat."
-    );
-}
+                        <button type="submit" form="borang" name="papar" value="session" formnovalidate class="btn btn-primary">
+                            Session
+                        </button>
 
-$conn->set_charset("utf8mb4");
+                        <button type="submit" form="borang" name="papar" value="cookies" formnovalidate class="btn btn-primary">
+                            Cookies
+                        </button>
 
-// Save form data using a prepared statement
-$sql = "INSERT INTO permohonan
-        (nama, ic, email, telefon, tujuan)
-        VALUES (?, ?, ?, ?, ?)";
+                        <button type="submit" form="borang" name="papar" value="mysql" formnovalidate class="btn btn-primary">
+                            MySQL
+                        </button>
 
-$stmt = $conn->prepare($sql);
+                    </div>
 
-if (!$stmt) {
-    $conn->close();
-    http_response_code(500);
-    exit("Ralat menyediakan arahan SQL.");
-}
+                    <h2 class="text-center mb-4">
+                        Borang Permohonan Pulang Awal
+                    </h2>
 
-$stmt->bind_param(
-    "sssss",
-    $nama,
-    $ic,
-    $email,
-    $telefon,
-    $tujuan
-);
+                    <?php if ($message != "") { ?>
 
-if ($stmt->execute()) {
-    $stmt->close();
-    $conn->close();
+                        <div class="alert alert-info">
+                            <?php echo htmlspecialchars($message); ?>
+                        </div>
 
-    // Redirect after successful submission
-    header("Location: index.php?submitted=1");
-    exit();
-}
+                    <?php } ?>
 
-$stmt->close();
-$conn->close();
+                    <form id="borang" action="proses.php" method="POST">
 
-http_response_code(500);
-exit("Data gagal disimpan ke dalam MySQL.");
-?>
+                        <div class="mb-3">
+
+                            <label class="form-label">
+                                Nama <span class="text-danger">*</span>
+                            </label>
+
+                            <input type="text" name="nama" class="form-control"
+                                placeholder="Masukkan nama anda"
+                                value="<?php echo htmlspecialchars($nama, ENT_QUOTES, 'UTF-8'); ?>">
+
+                            <?php if (isset($errors['nama'])) { ?>
+                                <div class="text-danger small">
+                                    <?php echo $errors['nama']; ?>
+                                </div>
+                            <?php } ?>
+
+                        </div>
+
+                        <div class="mb-3">
+
+                            <label class="form-label">
+                                Email <span class="text-danger">*</span>
+                            </label>
+
+                            <input type="text" name="email" class="form-control"
+                                placeholder="Masukkan email anda"
+                                value="<?php echo htmlspecialchars($email, ENT_QUOTES, 'UTF-8'); ?>">
+
+                            <?php if (isset($errors['email'])) { ?>
+                                <div class="text-danger small">
+                                    <?php echo $errors['email']; ?>
+                                </div>
+                            <?php } ?>
+
+                        </div>
+
+                        <div class="mb-3">
+
+                            <label class="form-label">
+                                Tujuan Permohonan <span class="text-danger">*</span>
+                            </label>
+
+                            <input type="text" name="tujuan" class="form-control"
+                                placeholder="Masukkan tujuan permohonan"
+                                value="<?php echo htmlspecialchars($tujuan, ENT_QUOTES, 'UTF-8'); ?>">
+
+                            <?php if (isset($errors['tujuan'])) { ?>
+                                <div class="text-danger small">
+                                    <?php echo $errors['tujuan']; ?>
+                                </div>
+                            <?php } ?>
+
+                        </div>
+
+                        <button type="submit" name="submit" class="btn btn-primary w-100">
+                            Submit
+                        </button>
+
+                    </form>
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</body>
+</html>

@@ -1,117 +1,185 @@
 <?php
 session_start();
 
-// Accept POST requests only
-if ($_SERVER["REQUEST_METHOD"] !== "POST") {
+// Database connection
+$conn = mysqli_connect(
+    "localhost",
+    "root",
+    "",
+    "borang"
+);
+
+if (!$conn) {
+    die("Database connection failed: " . mysqli_connect_error());
+}
+
+// Papar data Session, Cookies atau MySQL
+if (isset($_POST['papar'])) {
+
+    $pilihan = $_POST['papar'];
+
+    $nama = '';
+    $email = '';
+    $tujuan = '';
+
+    if ($pilihan == 'session') {
+
+        $nama = $_SESSION['nama'] ?? '';
+        $email = $_SESSION['email'] ?? '';
+        $tujuan = $_SESSION['tujuan'] ?? '';
+
+        $_SESSION['message'] = "Data daripada Session.";
+
+    } elseif ($pilihan == 'cookies') {
+
+        $nama = $_COOKIE['nama'] ?? '';
+        $email = $_COOKIE['email'] ?? '';
+        $tujuan = $_COOKIE['tujuan'] ?? '';
+
+        $_SESSION['message'] = "Data daripada Cookies.";
+
+    } elseif ($pilihan == 'mysql') {
+
+        $result = mysqli_query(
+            $conn,
+            "SELECT * FROM permohonan ORDER BY id DESC LIMIT 1"
+        );
+
+        if ($row = mysqli_fetch_assoc($result)) {
+
+            $nama = $row['nama'];
+            $email = $row['email'];
+            $tujuan = $row['tujuan'];
+
+            $_SESSION['message'] = "Data daripada MySQL.";
+
+        } else {
+
+            $_SESSION['message'] = "Tiada data dalam MySQL.";
+        }
+    }
+
+    $_SESSION['paparan_nama'] = $nama;
+    $_SESSION['paparan_email'] = $email;
+    $_SESSION['paparan_tujuan'] = $tujuan;
+
+    mysqli_close($conn);
+
     header("Location: index.php");
     exit();
 }
 
-// Get and trim form data
-$nama = trim($_POST['nama'] ?? '');
-$ic = trim($_POST['ic'] ?? '');
-$email = trim($_POST['email'] ?? '');
-$telefon = trim($_POST['telefon'] ?? '');
-$tujuan = trim($_POST['tujuan'] ?? '');
+// Proses Submit
+if (isset($_POST['submit'])) {
 
-// Server-side validation
-if (
-    $nama === '' ||
-    $ic === '' ||
-    $email === '' ||
-    $telefon === '' ||
-    $tujuan === ''
-) {
-    header("Location: index.php?error=1");
-    exit();
-}
+    $nama = trim($_POST['nama'] ?? '');
+    $email = trim($_POST['email'] ?? '');
+    $tujuan = trim($_POST['tujuan'] ?? '');
 
-// Validate email
-if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-    header("Location: index.php?error=1");
-    exit();
-}
+    $errors = [];
 
-// Store the complete form in the session
-$_SESSION['borang'] = [
-    'nama' => $nama,
-    'ic' => $ic,
-    'email' => $email,
-    'telefon' => $telefon,
-    'tujuan' => $tujuan
-];
+    // Validasi Nama
+    if ($nama == '') {
+        $errors['nama'] = "Nama wajib diisi.";
+    }
 
-// Store only non-sensitive information in a cookie
-$cookieData = json_encode([
-    'nama' => $nama,
-    'tujuan' => $tujuan
-], JSON_UNESCAPED_UNICODE);
+    // Validasi Email
+    if ($email == '') {
+        $errors['email'] = "Email wajib diisi.";
+    } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        $errors['email'] = "Sila masukkan email yang betul.";
+    }
 
-setcookie(
-    'borang_ringkas',
-    $cookieData,
-    [
-        'expires' => time() + 3600,
-        'path' => '/',
-        'httponly' => true,
-        'samesite' => 'Lax'
-    ]
-);
+    // Validasi Tujuan
+    if ($tujuan == '') {
+        $errors['tujuan'] = "Tujuan permohonan wajib diisi.";
+    }
 
-// Connect to MySQL
-mysqli_report(MYSQLI_REPORT_OFF);
+    // Jika terdapat kesalahan
+    if (!empty($errors)) {
 
-$conn = new mysqli(
-    "localhost",
-    "root",
-    "",
-    "db_permohonan"
-);
+        $_SESSION['errors'] = $errors;
+        $_SESSION['message'] = "Sila betulkan maklumat yang salah.";
 
-if ($conn->connect_error) {
-    // Keep the session data but report the database error
-    http_response_code(500);
-    exit(
-        "Sambungan MySQL gagal. Pastikan database db_permohonan telah dibuat."
+        $_SESSION['paparan_nama'] = $nama;
+        $_SESSION['paparan_email'] = $email;
+        $_SESSION['paparan_tujuan'] = $tujuan;
+
+        mysqli_close($conn);
+
+        header("Location: index.php");
+        exit();
+    }
+
+    // Semak rekod sedia ada
+    $check = mysqli_query(
+        $conn,
+        "SELECT id FROM permohonan ORDER BY id DESC LIMIT 1"
     );
-}
 
-$conn->set_charset("utf8mb4");
+    $row = mysqli_fetch_assoc($check);
 
-// Save form data using a prepared statement
-$sql = "INSERT INTO permohonan
-        (nama, ic, email, telefon, tujuan)
-        VALUES (?, ?, ?, ?, ?)";
+    if ($row) {
 
-$stmt = $conn->prepare($sql);
+        $id = $row['id'];
 
-if (!$stmt) {
-    $conn->close();
-    http_response_code(500);
-    exit("Ralat menyediakan arahan SQL.");
-}
+        $sql = "UPDATE permohonan SET nama=?, email=?, tujuan=? WHERE id=?";
 
-$stmt->bind_param(
-    "sssss",
-    $nama,
-    $ic,
-    $email,
-    $telefon,
-    $tujuan
-);
+        $stmt = mysqli_prepare($conn, $sql);
 
-if ($stmt->execute()) {
-    $stmt->close();
-    $conn->close();
+        mysqli_stmt_bind_param(
+            $stmt,
+            "sssi",
+            $nama,
+            $email,
+            $tujuan,
+            $id
+        );
 
-    // Redirect after successful submission
-    header("Location: index.php?submitted=1");
+    } else {
+
+        $sql = "INSERT INTO permohonan (nama, email, tujuan) VALUES (?, ?, ?)";
+
+        $stmt = mysqli_prepare($conn, $sql);
+
+        mysqli_stmt_bind_param(
+            $stmt,
+            "sss",
+            $nama,
+            $email,
+            $tujuan
+        );
+    }
+
+    // Simpan data
+    if (mysqli_stmt_execute($stmt)) {
+
+        $_SESSION['nama'] = $nama;
+        $_SESSION['email'] = $email;
+        $_SESSION['tujuan'] = $tujuan;
+
+        setcookie("nama", $nama, time() + 300, "/");
+        setcookie("email", $email, time() + 300, "/");
+        setcookie("tujuan", $tujuan, time() + 300, "/");
+
+        $_SESSION['paparan_nama'] = $nama;
+        $_SESSION['paparan_email'] = $email;
+        $_SESSION['paparan_tujuan'] = $tujuan;
+
+        $_SESSION['message'] = "Permohonan berjaya disimpan!";
+
+    } else {
+
+        $_SESSION['message'] = "Ralat: " . mysqli_stmt_error($stmt);
+    }
+
+    mysqli_stmt_close($stmt);
+
+    mysqli_close($conn);
+
+    header("Location: index.php");
     exit();
 }
 
-$stmt->close();
-$conn->close();
-
-http_response_code(500);
-exit("Data gagal disimpan ke dalam MySQL.");
+mysqli_close($conn);
 ?>
